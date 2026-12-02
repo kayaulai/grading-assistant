@@ -361,6 +361,8 @@
   function updateChrome() {
     var on = !!S;
     $("app-nav").hidden = !on;
+    $("brand-home").disabled = !on;
+    $("brand").classList.toggle("is-link", on);
     $("save-area").hidden = !on;
     $("session-label").textContent = on ?
       S.assignment + ": " + plural(S.students.length, "student") + ", " + plural(S.questions.length, "question") : "";
@@ -501,9 +503,10 @@
 
     // Load the student list from a file into the Students box (replacing or adding to what's there).
     var stStatus = h("p", { class: "field-hint", role: "status" });
-    var stFile = h("input", { type: "file", id: p + "-students-file", accept: ".csv,.tsv,.txt,.json,text/csv,text/plain,application/json", "aria-describedby": p + "-students-file-hint" });
-    stFile.addEventListener("change", async function () {
-      var file = stFile.files[0];
+    var stFile = h("input", { type: "file", id: p + "-students-file", class: "visually-hidden", tabindex: "-1", "aria-hidden": "true",
+      "data-plain": "", accept: ".csv,.tsv,.txt,.json,text/csv,text/plain,application/json" });
+    stFile.addEventListener("change", function () { loadStudentFile(stFile.files[0]); });
+    async function loadStudentFile(file) {
       stStatus.textContent = "";
       stStatus.classList.remove("error-text");
       if (!file) return;
@@ -538,11 +541,18 @@
       } finally {
         stFile.value = "";
       }
-    });
+    }
+    var stBox = h("textarea", { id: p + "-students", rows: 8, "aria-describedby": p + "-students-hint", value: v.students });
     var stField = h("div", { class: "field" },
-      h("label", { for: stFile.id, text: "Load students from a file (.csv, .txt or a session .json)" }),
-      stFile,
-      h("p", { class: "field-hint", id: p + "-students-file-hint", text: "A spreadsheet saved as CSV (a Name or Student column, or First name and Last name columns, or names in the first column), a text file with one name per line, or a session export." }),
+      h("label", { for: stBox.id, text: "Students" }),
+      fileDropTarget(stBox, "Drop the file to load students", loadStudentFile),
+      h("p", { class: "field-hint", id: p + "-students-hint" },
+        "One per line. " + (editing ? "Renaming someone is fine: you'll be asked whether it's a rename or a different student. " : "") +
+        "Paste a column from a spreadsheet, or drop a file on the box: a CSV (a Name or Student column, First and Last name columns, " +
+        "or names in the first column), a text file with one name per line, or a session export."),
+      h("div", { class: "btn-row tight" },
+        h("button", { type: "button", class: "btn-small", text: "Load students from a file…", onclick: function () { stFile.click(); } }),
+        stFile),
       stStatus);
 
     var err = h("div", { class: "error-text", role: "alert" });
@@ -599,12 +609,7 @@
       textField(p + "-assignment", "Assignment name", null,
         h("input", { type: "text", id: p + "-assignment", value: v.assignment, autocomplete: "off" })),
       h("div", { class: "two-col" },
-        h("div", null,
-          textField(p + "-students", "Students", editing ?
-            "One per line. Renaming someone here is fine: you'll be asked whether it's a rename or a different student." :
-            "One per line. You can paste a column straight from a spreadsheet, or load a file below.",
-            h("textarea", { id: p + "-students", rows: 8, "aria-describedby": p + "-students-hint", value: v.students })),
-          stField),
+        stField,
         textField(p + "-questions", "Questions", "One per line, in the order you'll grade them.",
           h("textarea", { id: p + "-questions", rows: 8, "aria-describedby": p + "-questions-hint", value: v.questions }))),
       h("fieldset", null,
@@ -639,7 +644,7 @@
   // whole zone, so clicking, keyboard use, screen readers and dropping a file all go through it natively.
   function enhanceFileInputs(root) {
     Array.prototype.forEach.call(root.querySelectorAll('input[type="file"]'), function (input) {
-      if (input.parentNode.classList.contains("dropzone")) return;
+      if (input.parentNode.classList.contains("dropzone") || input.hasAttribute("data-plain")) return;
       var zone = h("div", { class: "dropzone" },
         h("span", { class: "dropzone__icon", "aria-hidden": "true", text: "⇪" }),
         h("span", { class: "dropzone__text", "aria-hidden": "true" },
@@ -651,6 +656,37 @@
       zone.addEventListener("dragleave", function () { if (--depth <= 0) { depth = 0; zone.classList.remove("is-over"); } });
       zone.addEventListener("drop", function () { depth = 0; zone.classList.remove("is-over"); });
     });
+  }
+
+  // Wraps a text control so that dragging a file over it shows a "drop here" overlay; dropping hands the
+  // file to onFile. Dragged text is left alone, so it still drops into the box the normal way.
+  function fileDropTarget(control, message, onFile) {
+    var wrap = h("div", { class: "file-drop" }, control,
+      h("div", { class: "file-drop__overlay", "aria-hidden": "true" },
+        h("span", { class: "dropzone__icon", text: "⇪" }), h("strong", { text: message })));
+    var depth = 0;
+    var hasFiles = function (e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0; };
+    var off = function () { depth = 0; wrap.classList.remove("is-over"); };
+    wrap.addEventListener("dragenter", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth++;
+      wrap.classList.add("is-over");
+    });
+    wrap.addEventListener("dragover", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    });
+    wrap.addEventListener("dragleave", function (e) { if (hasFiles(e) && --depth <= 0) off(); });
+    wrap.addEventListener("drop", function (e) {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      off();
+      var file = e.dataTransfer.files[0];
+      if (file) onFile(file);
+    });
+    return wrap;
   }
 
   function readRubricRows(rows) {
@@ -935,6 +971,7 @@
     $("grade-meta").textContent = "Student " + (si + 1) + " of " + S.students.length + ". " + graded + " of " +
       S.students.length + " answers to " + q + " marked graded" + (statusOf(q, st) === "graded" ? ", including this one." : ".");
     $("prev-answer").disabled = si === 0 && qi === 0;
+    $("unmark-graded").hidden = statusOf(q, st) !== "graded";
     $("save-next").textContent = si === S.students.length - 1 ? "Mark graded, then finish " + q : "Mark graded, next student";
     fillSelect($("jump-question"), S.questions, q);
     fillSelect($("jump-student"), S.students.map(function (s) {
@@ -1213,6 +1250,17 @@
       return;
     }
     openReview(q);
+  }
+
+  function unmarkGraded() {
+    var q = S.position.question, st = S.position.student;
+    var r = rec(q, st);
+    if (!r || r.status !== "graded") return;
+    r.status = "open";
+    persist();
+    renderGradeMeta();
+    $("save-next").focus();
+    announce(st + " is no longer marked graded for " + q + ".");
   }
 
   async function prevAnswer() {
@@ -1711,6 +1759,13 @@
         show(b.dataset.screen);
       });
     });
+    // Clicking the app name or the assignment label opens Setup. The h1 button is the keyboard route;
+    // the label just reuses the same click so the whole brand area acts as one target.
+    $("brand").addEventListener("click", async function () {
+      if (!S) return;
+      if (!(await guardForm())) return;
+      show("setup");
+    });
     $("export-all").addEventListener("click", exportSession);
     $("notice-close").addEventListener("click", function () { $("notice").hidden = true; $("main").focus(); });
 
@@ -1725,6 +1780,7 @@
 
     $("save-next").addEventListener("click", saveNext);
     $("prev-answer").addEventListener("click", prevAnswer);
+    $("unmark-graded").addEventListener("click", unmarkGraded);
     $("finish-question").addEventListener("click", async function () {
       if (await guardForm()) openReview(S.position.question);
     });
@@ -1799,6 +1855,7 @@
     ["dragover", "drop"].forEach(function (type) {
       window.addEventListener(type, function (e) {
         var t = e.target;
+        if (e.defaultPrevented) return;
         if (!(t && t.type === "file")) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "none"; }
       });
     });

@@ -120,8 +120,9 @@ asked before any column with issues is removed.
 
 ## Student list files
 
-Under the **Students** box (new-assignment form and Setup page), **Load students
-from a file** fills the box from any of these:
+On the new-assignment form and the Setup page, drag a file onto the **Students** box
+(a "drop" overlay appears while you drag), or use **Load students from a file…**
+under it. Either way the box is filled from any of these:
 
 - a `.txt` file with one name per line,
 - a `.csv` (or tab-separated) spreadsheet export. With a header row, a `Name` or
@@ -133,8 +134,8 @@ from a file** fills the box from any of these:
 If the box already has names, you choose whether to add only the new names or
 replace the list. On the Setup page nothing changes until you press **Save changes**.
 
-Every file picker in the app is a large drop zone: drag a file onto it, or click it
-to browse.
+Every other file picker in the app is a large drop zone: drag a file onto it, or
+click it to browse.
 
 ## Importing canned issues
 

@@ -81,6 +81,12 @@ code { font-family: "IBM Plex Mono", monospace; font-size: 0.9em; }
   gap: 12px 28px;
 }
 .brand h1 { font-size: 1.2rem; margin: 0; }
+.brand-home {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: left;
+}
+.brand-home:disabled { cursor: default; }
+.brand.is-link { cursor: pointer; }
+.brand.is-link:hover .brand-home, .brand.is-link:hover .session-label { color: var(--uga-red); }
 .session-label { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .session-label:empty { display: none; }
 .app-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
@@ -231,6 +237,25 @@ main:focus { outline: none; }
   opacity: 0;
   cursor: pointer;
 }
+/* A text box that also accepts a dropped file (see fileDropTarget). */
+.file-drop { position: relative; }
+.file-drop__overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 2px solid var(--uga-red);
+  border-radius: 8px;
+  background: rgba(253, 238, 241, .95);
+  color: var(--uga-red-dark);
+  text-align: center;
+  font-size: 14px;
+  pointer-events: none;
+}
+.file-drop.is-over .file-drop__overlay { display: flex; }
 .dropzone:hover { border-color: var(--uga-red); background: #fff; }
 .dropzone:focus-within { outline: 3px solid var(--uga-red); outline-offset: 2px; }
 .dropzone.is-over { border-color: var(--uga-red); border-style: solid; background: #fdeef1; }
