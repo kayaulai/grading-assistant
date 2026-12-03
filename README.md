@@ -66,8 +66,10 @@ which clears the browser's copy.
    maximums), plus downloads.
 
 The **Progress** page shows every answer's status and lets you jump to any of them.
-The **Canned issues** page lists them all: change points, change which questions an
-issue appears in, delete, import and export.
+The **Canned issues** page lists them all: edit the wording, move an issue to another
+rubric column, change points, change which questions an issue appears in, delete,
+import and export. If an issue is already used in answers, you choose whether those
+answers change too or keep what they had.
 
 ## Stopping and picking up again
 

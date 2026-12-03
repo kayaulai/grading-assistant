@@ -22,6 +22,7 @@
   var screen = "start";
   var reviewQ = null;      // question shown on the review screen
   var libFilter = "all";
+  var libEditId = null;    // canned issue whose wording is being edited on the library screen
   var form = { cannedId: null, editingId: null };
   var pendingImports = { general: null, question: null }; // files picked on the new-assignment form
 
@@ -344,6 +345,7 @@
 
   function show(name, focus) {
     screen = name;
+    if (name !== "library") libEditId = null;
     Array.prototype.forEach.call(document.querySelectorAll(".screen"), function (sec) {
       sec.hidden = sec.id !== "screen-" + name;
     });
@@ -1427,13 +1429,64 @@
         persist();
         announce("Saved.");
       });
+      var col = h("select", { class: "cell-input", id: "lib-col-" + i, "data-col": c.id },
+        S.rubric.map(function (r) { return h("option", { value: r.name, text: r.name }); }));
+      if (rubricIdx(c.rubric) === 999) col.append(h("option", { value: c.rubric, text: c.rubric }));
+      col.value = c.rubric;
+      col.addEventListener("change", async function () {
+        if (!(await changeCanned(c, c.text, col.value))) { col.value = c.rubric; return; }
+        renderLibrary();
+        // The list is sorted by rubric column, so the row may have moved: keep focus on its dropdown.
+        var moved = $("lib-body").querySelector('[data-col="' + c.id + '"]');
+        if (moved) moved.focus();
+      });
+      var tag = c.scope === "unreviewed" ? [h("span", { class: "tag tag--new", text: "New" }), " "] : null;
+      var issueCell, editBtn;
+      if (libEditId === c.id) {
+        var ta = h("textarea", { class: "lib-edit-text", id: "lib-text-" + i, rows: 3, value: c.text });
+        var editErr = h("p", { class: "error-text", role: "alert" });
+        var save = async function () {
+          var t = ta.value.trim();
+          editErr.textContent = "";
+          if (!t) { editErr.textContent = "The issue needs some wording."; ta.focus(); return; }
+          if (t === c.text) { libEditId = null; renderLibrary(); return; }
+          var ok = await changeCanned(c, t, c.rubric, editErr);
+          if (!ok) { ta.focus(); return; }
+          libEditId = null;
+          renderLibrary();
+          var b = $("lib-body").querySelector('[data-edit="' + c.id + '"]');
+          if (b) b.focus();
+        };
+        var cancel = function () {
+          libEditId = null;
+          renderLibrary();
+          var b = $("lib-body").querySelector('[data-edit="' + c.id + '"]');
+          if (b) b.focus();
+        };
+        ta.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
+          else if (e.key === "Escape") { e.preventDefault(); cancel(); }
+        });
+        issueCell = h("td", { class: "issue-cell" }, tag,
+          h("label", { for: ta.id, class: "visually-hidden", text: "Wording for: " + short }), ta, editErr,
+          h("div", { class: "btn-row tight" },
+            h("button", { type: "button", class: "btn-small", text: "Save", onclick: save }),
+            h("button", { type: "button", class: "btn-small", text: "Cancel", onclick: cancel })));
+        editBtn = null;
+        setTimeout(function () { ta.focus(); }, 0);
+      } else {
+        issueCell = h("td", { class: "issue-cell" }, tag, c.text);
+        editBtn = h("button", { type: "button", class: "btn-small", text: "Edit", "aria-label": "Edit wording: " + short, "data-edit": c.id,
+          onclick: function () { libEditId = c.id; renderLibrary(); } });
+      }
       tbody.append(h("tr", null,
-        h("td", { class: "issue-cell" }, c.scope === "unreviewed" ? [h("span", { class: "tag tag--new", text: "New" }), " "] : null, c.text),
-        h("td", { text: c.rubric }),
+        issueCell,
+        h("td", null, h("label", { for: col.id, class: "visually-hidden", text: "Rubric column for: " + short }), col),
         h("td", null, h("label", { for: pts.id, class: "visually-hidden", text: "Points off for: " + short }), pts),
         h("td", null, h("label", { for: where.id, class: "visually-hidden", text: "Shows up in, for: " + short }), where),
         h("td", { class: "num", text: String(counts[c.id] || 0) }),
-        h("td", null, h("button", { type: "button", class: "btn-small", text: "Delete", "aria-label": "Delete: " + short, onclick: function () { deleteCanned(c); } }))));
+        h("td", null, h("div", { class: "btn-row tight nowrap" }, editBtn,
+          h("button", { type: "button", class: "btn-small", text: "Delete", "aria-label": "Delete: " + short, onclick: function () { deleteCanned(c); } })))));
     });
     body.append(h("div", { class: "table-scroll", role: "region", "aria-label": "Table of canned issues", tabindex: "0" },
       h("table", { class: "data" },
@@ -1442,6 +1495,45 @@
           h("th", { scope: "col", text: "Points off" }), h("th", { scope: "col", text: "Shows up in" }),
           h("th", { scope: "col", class: "num", text: "Times used" }), h("th", { scope: "col", html: null }, h("span", { class: "visually-hidden", text: "Actions" })))),
         tbody)));
+  }
+
+  // Changes a canned issue's wording and/or rubric column from the library. If answers already use it,
+  // asks whether they change too (like a points change). Refuses a change that would duplicate another
+  // canned issue the same answers could pick. Returns true when something was saved.
+  async function changeCanned(c, text, rubric, errEl) {
+    var textChanged = text !== c.text, colChanged = rubric !== c.rubric;
+    if (!textChanged && !colChanged) return false;
+    var overlaps = function (x) {
+      return x.scope === "general" || c.scope === "general" || x.question === c.question;
+    };
+    var dup = S.canned.filter(function (x) {
+      return x !== c && x.rubric === rubric && norm(x.text) === norm(text) && overlaps(x);
+    })[0];
+    if (dup) {
+      var m = "There's already a canned issue with that wording under " + rubric + ". Edit or delete that one instead.";
+      if (errEl) errEl.textContent = m;
+      announce(m);
+      return false;
+    }
+    var uses = usesOf(c.id, null), choice = "canned";
+    if (uses) {
+      var what = textChanged && colChanged ? "the wording and rubric column" : textChanged ? "the wording" : "the rubric column";
+      var body = ["“" + trunc(c.text, 140) + "” (" + c.rubric + ") is already used in " + plural(uses, "answer") + "."];
+      if (textChanged) body.push("New wording: “" + trunc(text, 140) + "”.");
+      if (colChanged) body.push("New rubric column: " + rubric + ". Points off in those answers would count against " + rubric + " instead of " + c.rubric + ".");
+      choice = await ask("Change " + what + " of a canned issue?", body, [
+        { label: "Change all " + plural(uses, "answer") + " too", value: "all", kind: "btn-primary" },
+        { label: "From now on only, keep earlier answers as they are", value: "canned" },
+        { label: "Cancel", value: null }
+      ]);
+      if (!choice) return false;
+    }
+    if (choice === "all") eachUse(c.id, function (i) { i.text = text; i.rubric = rubric; });
+    c.text = text;
+    c.rubric = rubric;
+    persist();
+    announce("Saved" + (choice === "all" ? ", and updated in every answer that uses it." : "."));
+    return true;
   }
 
   async function deleteCanned(c) {

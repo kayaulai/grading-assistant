@@ -361,6 +361,8 @@ fieldset legend { padding: 0 6px; font-size: 14px; }
 .data .issue-cell { min-width: 260px; overflow-wrap: anywhere; }
 .data .cell-input { width: 6.5em; min-height: 38px; padding: 6px 8px; }
 .data select.cell-input { width: auto; max-width: 12em; }
+.data .lib-edit-text { width: 100%; min-width: 240px; font: inherit; font-size: 15px; padding: 6px 8px; margin-bottom: 6px; }
+.btn-row.nowrap { flex-wrap: nowrap; }
 .data .check-cell { width: 1%; text-align: center; }
 .data .check-cell input { width: 22px; height: 22px; accent-color: var(--uga-red); }
 
