@@ -304,6 +304,34 @@ fieldset legend { padding: 0 6px; font-size: 14px; }
   border-bottom: 1px dashed var(--line);
 }
 .pickers select:disabled { color: var(--muted); background: var(--panel-alt); }
+.pickers .combo input:disabled { color: var(--muted); background: var(--panel-alt); }
+
+/* Searchable canned-issue picker (comboPicker in app.js) */
+.combo { position: relative; }
+.field .combo input { padding-right: 46px; }
+.combo-toggle {
+  position: absolute; top: 1px; right: 1px; bottom: 1px; width: 42px;
+  border: 0; border-left: 1px solid var(--line); border-radius: 0 5px 5px 0;
+  background: var(--panel-alt); color: var(--text); font-size: 16px; cursor: pointer;
+}
+.combo-toggle:hover:not(:disabled) { color: var(--uga-red); }
+.combo-toggle:disabled { color: var(--muted); cursor: default; }
+.combo.is-open .combo-toggle { color: var(--uga-red); }
+.combo-list {
+  position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px);
+  min-width: min(28rem, 90vw);
+  max-height: 22rem; overflow-y: auto;
+  margin: 0; padding: 4px 0; list-style: none;
+  background: #fff; border: 1px solid var(--border-strong); border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+.combo-list[hidden] { display: none; }
+.combo-opt { padding: 8px 12px; font-size: 14px; line-height: 1.35; cursor: pointer; border-left: 3px solid transparent; }
+.combo-opt:hover { background: var(--panel-alt); }
+.combo-opt.is-active { background: var(--bg); border-left-color: var(--uga-red); }
+.combo-pts { font-weight: 700; }
+.combo-note { color: var(--muted); }
+.combo-empty { padding: 8px 12px; font-size: 14px; color: var(--muted); font-style: italic; }
 .link-status { min-height: 1.5em; color: var(--olympic); font-size: 13px; font-weight: 600; margin: 0; }
 .issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .issue-list .empty { color: var(--muted); font-style: italic; }

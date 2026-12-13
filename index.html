@@ -29,13 +29,14 @@
       <h1><button type="button" id="brand-home" class="brand-home" disabled>Grading assistant</button></h1>
       <p id="session-label" class="session-label"></p>
     </div>
-    <nav id="app-nav" class="app-nav" aria-label="Grading sections" hidden>
+    <nav id="app-nav" class="app-nav" aria-label="Grading sections">
       <ul>
         <li><button type="button" data-screen="grade">Grade</button></li>
         <li><button type="button" data-screen="progress">Progress</button></li>
         <li><button type="button" data-screen="library">Canned issues</button></li>
         <li><button type="button" data-screen="report">Report</button></li>
         <li><button type="button" data-screen="setup">Setup</button></li>
+        <li><button type="button" data-screen="options">Options</button></li>
       </ul>
     </nav>
     <div id="save-area" class="save-area" hidden>
@@ -226,6 +227,20 @@
         <button type="button" class="btn btn-outline" data-download="general">Download general issues (JSON)</button>
       </div>
       <p class="field-hint dl-status" role="status"></p>
+    </div>
+  </section>
+
+  <!-- ============ Options ============ -->
+  <section id="screen-options" class="screen" aria-labelledby="options-title" hidden>
+    <div class="card">
+      <h2 id="options-title" tabindex="-1">Options</h2>
+      <p>These settings belong to this browser, not to an assignment, so they stay the same whichever session you open.</p>
+      <div class="check">
+        <input type="checkbox" id="opt-search-pickers" aria-describedby="opt-search-pickers-hint">
+        <label for="opt-search-pickers">Type to search the canned issue lists</label>
+      </div>
+      <p id="opt-search-pickers-hint" class="field-hint">On the Grade page, type a few words into a list to narrow it to the issues that contain them. The ▾ button still shows every issue. Turn this off to use plain dropdowns.</p>
+      <p id="opt-status" class="field-hint" role="status"></p>
     </div>
   </section>
 

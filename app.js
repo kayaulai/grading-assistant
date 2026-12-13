@@ -11,6 +11,7 @@
   "use strict";
 
   var STORE_KEY = "grading-assistant/session/v1";
+  var PREFS_KEY = "grading-assistant/prefs/v1"; // browser-wide settings, kept apart from any session
   var FMT = {
     session: "grading-assistant/session",
     general: "grading-assistant/general-issues",
@@ -334,17 +335,31 @@
       return raw ? normalizeSession(JSON.parse(raw)) : null;
     } catch (e) { return null; }
   }
+  function loadPrefs() {
+    var p = { searchPickers: true };
+    try {
+      var o = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+      if (o && typeof o.searchPickers === "boolean") p.searchPickers = o.searchPickers;
+    } catch (e) { /* unreadable or unavailable: use the defaults */ }
+    return p;
+  }
+  function savePrefs() {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); return true; } catch (e) { return false; }
+  }
+  var prefs = loadPrefs();
+
   function clearStored() { try { localStorage.removeItem(STORE_KEY); } catch (e) { /* nothing to clear */ } }
 
   /* ================= Screens ================= */
 
   var renderers = {
     start: renderStart, grade: renderGrade, review: renderReview, progress: renderProgress,
-    library: renderLibrary, report: renderReport, setup: renderSetup
+    library: renderLibrary, report: renderReport, setup: renderSetup, options: renderOptions
   };
 
   function show(name, focus) {
     screen = name;
+    updateChrome();
     if (name !== "library") libEditId = null;
     Array.prototype.forEach.call(document.querySelectorAll(".screen"), function (sec) {
       sec.hidden = sec.id !== "screen-" + name;
@@ -362,9 +377,13 @@
 
   function updateChrome() {
     var on = !!S;
-    $("app-nav").hidden = !on;
-    $("brand-home").disabled = !on;
-    $("brand").classList.toggle("is-link", on);
+    // Options works without a session; the other sections need one.
+    Array.prototype.forEach.call(document.querySelectorAll("#app-nav [data-screen]"), function (b) {
+      b.parentNode.hidden = !on && b.dataset.screen !== "options";
+    });
+    // With a session the app name opens Setup; without one it goes back to the start page.
+    $("brand-home").disabled = !on && screen === "start";
+    $("brand").classList.toggle("is-link", !$("brand-home").disabled);
     $("save-area").hidden = !on;
     $("session-label").textContent = on ?
       S.assignment + ": " + plural(S.students.length, "student") + ", " + plural(S.questions.length, "question") : "";
@@ -983,29 +1002,156 @@
     $("finish-question").textContent = "Review " + q + "’s canned issues";
   }
 
+  // One picker per rubric column. Each control has reset(), so picking from one list can clear the others.
+  var pickerCtls = [];
+  function resetPickers(except) {
+    pickerCtls.forEach(function (p) { if (p !== except) p.reset(); });
+  }
+
   function renderPickers() {
     var q = S.position.question, wrap = $("pickers");
     var counts = useCounts();
     var vis = visibleCanned(q);
     wrap.replaceChildren();
+    pickerCtls = [];
     S.rubric.forEach(function (col, i) {
       var list = vis.filter(function (c) { return c.rubric === col.name; }).sort(function (a, b) {
         return (counts[b.id] || 0) - (counts[a.id] || 0) || a.text.localeCompare(b.text);
       });
       var id = "pick-" + i;
-      var sel = h("select", { id: id, disabled: !list.length },
-        h("option", { value: "", text: list.length ? "Pick a canned issue…" : "No canned issues yet" }),
-        list.map(function (c) {
-          return h("option", { value: c.id, text: minus(c.points) + ": " + trunc(c.text, 90) + (c.scope === "question" ? " (" + q + " only)" : "") });
-        }));
-      sel.addEventListener("change", function () { pickCanned(sel); });
-      wrap.append(h("div", { class: "field" }, h("label", { for: id, text: col.name + " issues (" + list.length + ")" }), sel));
+      var items = list.map(function (c) {
+        return { id: c.id, points: minus(c.points), text: c.text, note: c.scope === "question" ? q + " only" : "" };
+      });
+      var ctl = prefs.searchPickers ? comboPicker(id, col.name, items) : selectPicker(id, items);
+      pickerCtls.push(ctl);
+      wrap.append(h("div", { class: "field" }, h("label", { for: id, text: col.name + " issues (" + list.length + ")" }), ctl.el));
     });
   }
 
-  function pickCanned(sel) {
-    Array.prototype.forEach.call($("pickers").querySelectorAll("select"), function (s) { if (s !== sel) s.value = ""; });
-    var c = cannedById(sel.value);
+  function itemLabel(it, max) {
+    return it.points + ": " + (max ? trunc(it.text, max) : it.text) + (it.note ? " (" + it.note + ")" : "");
+  }
+
+  // Plain dropdown, used when typing to search is turned off in Options.
+  function selectPicker(id, items) {
+    var ctl = {};
+    var sel = h("select", { id: id, disabled: !items.length },
+      h("option", { value: "", text: items.length ? "Pick a canned issue…" : "No canned issues yet" }),
+      items.map(function (it) { return h("option", { value: it.id, text: itemLabel(it, 90) }); }));
+    sel.addEventListener("change", function () { pickCanned(sel.value, ctl); });
+    ctl.el = sel;
+    ctl.reset = function () { sel.value = ""; };
+    return ctl;
+  }
+
+  // Searchable list (ARIA 1.2 combobox): type to filter, or press ▾ / Alt+Down to see every issue.
+  function comboPicker(id, colName, items) {
+    var ctl = {}, listId = id + "-list", shown = [], active = -1, chosen = null;
+    var input = h("input", {
+      id: id, type: "text", role: "combobox", autocomplete: "off", spellcheck: "false",
+      "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": listId,
+      placeholder: items.length ? "Type to search…" : "No canned issues yet",
+      disabled: !items.length
+    });
+    var toggle = h("button", {
+      type: "button", class: "combo-toggle", tabindex: "-1", disabled: !items.length,
+      "aria-label": "Show all " + colName + " issues", "aria-controls": listId, "aria-expanded": "false", text: "▾"
+    });
+    var listbox = h("ul", { id: listId, class: "combo-list", role: "listbox", "aria-label": colName + " issues", hidden: true });
+    var wrap = h("div", { class: "combo" }, input, toggle, listbox);
+
+    function isOpen() { return !listbox.hidden; }
+    function setOpen(on) {
+      listbox.hidden = !on;
+      input.setAttribute("aria-expanded", String(on));
+      toggle.setAttribute("aria-expanded", String(on));
+      wrap.classList.toggle("is-open", on);
+      if (!on) setActive(-1);
+    }
+    function matches(query) {
+      var words = norm(query).split(" ").filter(Boolean);
+      if (!words.length) return items;
+      return items.filter(function (it) {
+        var hay = norm(itemLabel(it));
+        return words.every(function (w) { return hay.indexOf(w) >= 0; });
+      });
+    }
+    function fill(query) {
+      shown = matches(query);
+      listbox.replaceChildren.apply(listbox, shown.length ? shown.map(function (it, k) {
+        var li = h("li", { id: id + "-opt-" + k, role: "option", class: "combo-opt", "aria-selected": "false" },
+          h("span", { class: "combo-pts", text: it.points }), " ",
+          h("span", { class: "combo-text", text: it.text }),
+          it.note ? h("span", { class: "combo-note", text: " (" + it.note + ")" }) : null);
+        li.addEventListener("mousedown", function (e) { e.preventDefault(); }); // keep focus in the input
+        li.addEventListener("click", function () { choose(k); });
+        return li;
+      }) : [h("li", { class: "combo-empty", text: "No issues match “" + query.trim() + "”" })]);
+      setOpen(true);
+      announce(plural(shown.length, "issue") + (query.trim() ? " match." : "."));
+    }
+    function setActive(k) {
+      var opts = listbox.querySelectorAll("[role=option]");
+      if (opts[active]) { opts[active].classList.remove("is-active"); opts[active].setAttribute("aria-selected", "false"); }
+      active = k;
+      if (opts[k]) {
+        opts[k].classList.add("is-active");
+        opts[k].setAttribute("aria-selected", "true");
+        input.setAttribute("aria-activedescendant", opts[k].id);
+        opts[k].scrollIntoView({ block: "nearest" });
+      } else {
+        input.removeAttribute("aria-activedescendant");
+      }
+    }
+    function choose(k) {
+      var it = shown[k];
+      if (!it) return;
+      chosen = it;
+      input.value = itemLabel(it, 90);
+      setOpen(false);
+      pickCanned(it.id, ctl);
+    }
+
+    input.addEventListener("input", function () { chosen = null; fill(input.value); if (shown.length) setActive(0); });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!isOpen()) { fill(e.altKey || chosen ? "" : input.value); if (!e.altKey) setActive(e.key === "ArrowUp" ? shown.length - 1 : 0); return; }
+        if (e.altKey) { if (e.key === "ArrowUp") setOpen(false); return; }
+        var n = shown.length;
+        if (n) setActive(e.key === "ArrowDown" ? (active + 1) % n : (active <= 0 ? n - 1 : active - 1));
+      } else if (e.key === "Enter") {
+        if (isOpen() && active >= 0) { e.preventDefault(); e.stopPropagation(); choose(active); }
+      } else if (e.key === "Escape") {
+        if (isOpen()) { e.preventDefault(); setOpen(false); }
+        else if (input.value) { e.preventDefault(); input.value = ""; chosen = null; }
+      } else if (e.key === "Home" || e.key === "End") {
+        if (isOpen() && shown.length && !e.shiftKey) { e.preventDefault(); setActive(e.key === "Home" ? 0 : shown.length - 1); }
+      }
+    });
+    input.addEventListener("click", function () { if (!isOpen() && !input.value) fill(""); });
+    toggle.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    toggle.addEventListener("click", function () {
+      if (isOpen()) { setOpen(false); return; }
+      input.focus();
+      fill(""); // show everything, whatever is typed
+      if (chosen) setActive(shown.indexOf(chosen));
+    });
+    wrap.addEventListener("focusout", function (e) {
+      if (!wrap.contains(e.relatedTarget)) {
+        setOpen(false);
+        if (chosen) input.value = itemLabel(chosen, 90); // put back the picked issue after a half-typed search
+      }
+    });
+
+    ctl.el = wrap;
+    ctl.reset = function () { chosen = null; input.value = ""; setOpen(false); };
+    return ctl;
+  }
+
+  function pickCanned(id, from) {
+    resetPickers(from);
+    var c = cannedById(id);
     if (!c) return;
     $("issue-text").value = c.text;
     $("issue-rubric").value = c.rubric;
@@ -1137,7 +1283,7 @@
     form.editingId = null;
     $("issue-submit").textContent = "Add issue";
     $("issue-submit").classList.remove("btn-editing");
-    Array.prototype.forEach.call($("pickers").querySelectorAll("select"), function (s) { s.value = ""; });
+    resetPickers();
     if (S && screen === "grade") {
       updateLinkStatus();
       if (wasEditing) renderIssueList();
@@ -1179,7 +1325,7 @@
     $("issue-rubric").value = it.rubric;
     $("issue-points").value = fmt(it.points);
     $("issue-specific").checked = it.studentSpecific;
-    Array.prototype.forEach.call($("pickers").querySelectorAll("select"), function (s) { s.value = ""; });
+    resetPickers();
     form.cannedId = it.cannedId;
     form.editingId = it.id;
     $("issue-submit").textContent = "Save changes";
@@ -1842,6 +1988,12 @@
     announce("Session closed.");
   }
 
+  /* ---------- Options ---------- */
+  function renderOptions() {
+    $("opt-search-pickers").checked = prefs.searchPickers;
+    $("opt-status").textContent = "";
+  }
+
   /* ================= Wiring ================= */
   function init() {
     Array.prototype.forEach.call(document.querySelectorAll("#app-nav [data-screen]"), function (b) {
@@ -1854,7 +2006,7 @@
     // Clicking the app name or the assignment label opens Setup. The h1 button is the keyboard route;
     // the label just reuses the same click so the whole brand area acts as one target.
     $("brand").addEventListener("click", async function () {
-      if (!S) return;
+      if (!S) { if (screen !== "start") show("start"); return; }
       if (!(await guardForm())) return;
       show("setup");
     });
@@ -1941,6 +2093,12 @@
       }
     });
     $("close-session").addEventListener("click", closeSession);
+    $("opt-search-pickers").addEventListener("change", function () {
+      prefs.searchPickers = $("opt-search-pickers").checked;
+      var saved = savePrefs();
+      $("opt-status").textContent = (prefs.searchPickers ? "Canned issue lists are searchable." : "Canned issue lists are plain dropdowns.") +
+        (saved ? " Saved in this browser." : " This browser wouldn't save it, so it lasts until you close the page.");
+    });
 
     enhanceFileInputs(document);
     // A file dropped outside a drop zone would make the browser open it and leave the app, losing an unsaved form.

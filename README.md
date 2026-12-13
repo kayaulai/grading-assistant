@@ -49,6 +49,9 @@ which clears the browser's copy.
    For each answer:
    - Pick a canned issue from the dropdown for its rubric column. That fills in the
      form; adjust if needed and press **Add issue** (or Ctrl/⌘+Enter).
+     Type a few words into a list to narrow it down, or press ▾ to see every issue.
+     (Prefer plain dropdowns? Turn searching off on the **Options** page; the setting
+     is remembered in this browser.)
    - Or type a new issue, choose the rubric column and points, and add it. It's
      saved as a canned issue unless you tick **Student-specific**.
    - Changing the **wording** of a picked issue makes it a new issue.
