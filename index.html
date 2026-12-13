@@ -93,9 +93,15 @@
         <p id="grade-meta" class="meta"></p>
       </div>
       <div class="btn-row answer-head__actions">
-        <button type="button" class="btn btn-outline" id="prev-answer">Previous student</button>
+        <button type="button" class="btn btn-outline" id="prev-answer">Previous</button>
         <button type="button" class="btn btn-outline" id="unmark-graded" hidden>Unmark graded</button>
-        <button type="button" class="btn btn-primary" id="save-next">Mark graded, next student</button>
+        <div class="next-pick" id="next-pick-field" hidden>
+          <label for="next-pick">Next</label>
+          <select id="next-pick" aria-describedby="next-pick-hint"></select>
+          <span id="next-pick-hint" class="visually-hidden">Choose who to grade next, then press Mark graded and next.</span>
+        </div>
+        <button type="button" class="btn btn-outline" id="skip-student" hidden>Skip and next</button>
+        <button type="button" class="btn btn-primary" id="save-next">Mark graded and next</button>
       </div>
     </div>
 
@@ -240,6 +246,16 @@
         <label for="opt-search-pickers">Type to search the canned issue lists</label>
       </div>
       <p id="opt-search-pickers-hint" class="field-hint">On the Grade page, type a few words into a list to narrow it to the issues that contain them. The ▾ button still shows every issue. Turn this off to use plain dropdowns.</p>
+      <div class="check">
+        <input type="checkbox" id="opt-skip-button" aria-describedby="opt-skip-button-hint">
+        <label for="opt-skip-button">Show a Skip and next button</label>
+      </div>
+      <p id="opt-skip-button-hint" class="field-hint">On the Grade page, move on without marking the current answer graded, so you can come back to it later.</p>
+      <div class="check">
+        <input type="checkbox" id="opt-choose-next" aria-describedby="opt-choose-next-hint">
+        <label for="opt-choose-next">Choose the next student from a list</label>
+      </div>
+      <p id="opt-choose-next-hint" class="field-hint">For grading in an order other than the student list, such as nbgrader's random order. A Next list appears beside the buttons at the top of the Grade page, starting on the next ungraded student; <strong>Mark graded and next</strong> and <strong>Skip and next</strong> go to whoever it shows.</p>
       <p id="opt-status" class="field-hint" role="status"></p>
     </div>
   </section>

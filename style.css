@@ -290,7 +290,17 @@ fieldset legend { padding: 0 6px; font-size: 14px; }
 /* ---------- Grade screen ---------- */
 .answer-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
 .answer-head h2 { text-transform: none; letter-spacing: 0; font-size: 1.5rem; margin-bottom: 4px; }
-.answer-head__actions { margin: 0; }
+.answer-head__text { flex: 1 1 16rem; min-width: 0; }
+.answer-head__actions { margin: 0; gap: 8px; justify-content: flex-end; }
+.answer-head__actions .btn { padding-left: 14px; padding-right: 14px; }
+.next-pick { display: flex; align-items: center; gap: 6px; }
+.next-pick[hidden] { display: none; }
+.next-pick label { font-weight: 700; font-size: 13px; }
+.next-pick select {
+  min-height: 44px; max-width: 14em; padding: 9px 10px;
+  font: inherit; font-size: 15px; color: var(--text); background: #fff;
+  border: 1px solid var(--border-strong); border-radius: 6px;
+}
 .grade-grid { display: grid; gap: 0 20px; }
 @media (min-width: 960px) {
   .grade-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }

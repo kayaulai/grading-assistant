@@ -25,6 +25,7 @@
   var libFilter = "all";
   var libEditId = null;    // canned issue whose wording is being edited on the library screen
   var form = { cannedId: null, editingId: null };
+  var nextPick = null;     // Next student list choice: a name, "" for no one, or null for the default
   var pendingImports = { general: null, question: null }; // files picked on the new-assignment form
 
   /* ================= Helpers ================= */
@@ -280,6 +281,15 @@
     var r = rec(q, s);
     return r ? r.issues.reduce(function (a, i) { return a + i.points; }, 0) : 0;
   }
+  // The next student after st in list order whose answer to q isn't graded, wrapping round; null if none.
+  function nextUngraded(q, st) {
+    var si = S.students.indexOf(st), n = S.students.length;
+    for (var k = 1; k < n; k++) {
+      var s = S.students[(si + k) % n];
+      if (statusOf(q, s) !== "graded") return s;
+    }
+    return null;
+  }
   function firstUngraded(q) {
     for (var i = 0; i < S.students.length; i++) if (statusOf(q, S.students[i]) !== "graded") return S.students[i];
     return null;
@@ -336,10 +346,10 @@
     } catch (e) { return null; }
   }
   function loadPrefs() {
-    var p = { searchPickers: true };
+    var p = { searchPickers: true, skipButton: true, chooseNext: false };
     try {
       var o = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
-      if (o && typeof o.searchPickers === "boolean") p.searchPickers = o.searchPickers;
+      Object.keys(p).forEach(function (k) { if (o && typeof o[k] === "boolean") p[k] = o[k]; });
     } catch (e) { /* unreadable or unavailable: use the defaults */ }
     return p;
   }
@@ -993,13 +1003,35 @@
       S.students.length + " answers to " + q + " marked graded" + (statusOf(q, st) === "graded" ? ", including this one." : ".");
     $("prev-answer").disabled = si === 0 && qi === 0;
     $("unmark-graded").hidden = statusOf(q, st) !== "graded";
-    $("save-next").textContent = si === S.students.length - 1 ? "Mark graded, then finish " + q : "Mark graded, next student";
+    var target = renderNextPick(q, st);
+    if (prefs.chooseNext) {
+      $("save-next").textContent = target ? "Mark graded and next" : "Mark graded and finish";
+    } else {
+      $("save-next").textContent = si === S.students.length - 1 ? "Mark graded and finish" : "Mark graded and next";
+    }
+    $("skip-student").hidden = !prefs.skipButton;
+    $("skip-student").disabled = !target;
     fillSelect($("jump-question"), S.questions, q);
     fillSelect($("jump-student"), S.students.map(function (s) {
       var stt = statusOf(q, s);
       return { value: s, label: s + (stt === "graded" ? " (graded)" : stt === "started" ? " (started)" : "") };
     }), st);
     $("finish-question").textContent = "Review " + q + "’s canned issues";
+  }
+
+  // Fills the Next student list (when choosing the next student is on) and returns where Skip goes:
+  // the student chosen in the list, or in list order the next ungraded student. null means nowhere.
+  function renderNextPick(q, st) {
+    $("next-pick-field").hidden = !prefs.chooseNext;
+    if (!prefs.chooseNext) return nextUngraded(q, st);
+    if (nextPick === st || (nextPick && S.students.indexOf(nextPick) < 0)) nextPick = null;
+    var pick = nextPick != null ? nextPick : (nextUngraded(q, st) || "");
+    var opts = [{ value: "", label: "No one: finish " + q }].concat(S.students.filter(function (s) { return s !== st; }).map(function (s) {
+      var stt = statusOf(q, s);
+      return { value: s, label: s + (stt === "graded" ? " (graded)" : stt === "started" ? " (started)" : "") };
+    }));
+    fillSelect($("next-pick"), opts, pick);
+    return $("next-pick").value || null;
   }
 
   // One picker per rubric column. Each control has reset(), so picking from one list can clear the others.
@@ -1366,6 +1398,7 @@
 
   function goTo(q, st) {
     S.position = { question: q, student: st };
+    nextPick = null;
     persist(false);
     clearForm();
     if (screen !== "grade") show("grade");
@@ -1377,9 +1410,9 @@
     var q = S.position.question, st = S.position.student;
     rec(q, st, true).status = "graded";
     persist();
-    var si = S.students.indexOf(st);
-    if (si < S.students.length - 1) {
-      goTo(q, S.students[si + 1]);
+    var target = prefs.chooseNext ? $("next-pick").value : S.students[S.students.indexOf(st) + 1];
+    if (target && target !== st && S.students.indexOf(target) >= 0) {
+      goTo(q, target);
       announce(st + " marked graded.");
       return;
     }
@@ -1398,6 +1431,17 @@
       return;
     }
     openReview(q);
+  }
+
+  // Move on without marking this answer graded: to the student chosen in the Next student list, or else
+  // to the next ungraded student in list order.
+  async function skipStudent() {
+    var q = S.position.question, st = S.position.student;
+    var target = prefs.chooseNext ? $("next-pick").value : nextUngraded(q, st);
+    if (!target || target === st) return;
+    if (!(await guardForm())) return;
+    goTo(q, target);
+    announce(st + " skipped, not marked graded.");
   }
 
   function unmarkGraded() {
@@ -1991,6 +2035,8 @@
   /* ---------- Options ---------- */
   function renderOptions() {
     $("opt-search-pickers").checked = prefs.searchPickers;
+    $("opt-skip-button").checked = prefs.skipButton;
+    $("opt-choose-next").checked = prefs.chooseNext;
     $("opt-status").textContent = "";
   }
 
@@ -2025,6 +2071,12 @@
     $("save-next").addEventListener("click", saveNext);
     $("prev-answer").addEventListener("click", prevAnswer);
     $("unmark-graded").addEventListener("click", unmarkGraded);
+    $("skip-student").addEventListener("click", skipStudent);
+    $("next-pick").addEventListener("change", function () {
+      nextPick = $("next-pick").value;
+      renderGradeMeta();
+      $("next-pick").focus();
+    });
     $("finish-question").addEventListener("click", async function () {
       if (await guardForm()) openReview(S.position.question);
     });
@@ -2098,6 +2150,15 @@
       var saved = savePrefs();
       $("opt-status").textContent = (prefs.searchPickers ? "Canned issue lists are searchable." : "Canned issue lists are plain dropdowns.") +
         (saved ? " Saved in this browser." : " This browser wouldn't save it, so it lasts until you close the page.");
+    });
+    [["opt-skip-button", "skipButton", "The Skip and next button is shown.", "The Skip and next button is hidden."],
+     ["opt-choose-next", "chooseNext", "You choose the next student from a list.", "Students go in list order."]].forEach(function (o) {
+      $(o[0]).addEventListener("change", function () {
+        prefs[o[1]] = $(o[0]).checked;
+        var saved = savePrefs();
+        $("opt-status").textContent = (prefs[o[1]] ? o[2] : o[3]) +
+          (saved ? " Saved in this browser." : " This browser wouldn't save it, so it lasts until you close the page.");
+      });
     });
 
     enhanceFileInputs(document);

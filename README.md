@@ -58,9 +58,17 @@ which clears the browser's copy.
    - Changing only the **points** keeps it the same issue. If other answers
      already use it, you choose: change every answer, change it from now on only,
      or change just this answer.
-   - **Mark graded, next student** moves on. **Copy** puts an issue's text on the
+   - **Mark graded and next** moves on. **Skip and next** moves on without
+     marking the answer graded, to the next ungraded student (wrapping round to the
+     top of the list), so you can come back to it later. **Copy** puts an issue's text on the
      clipboard for pasting into the student's work (or tick the option to copy every
      issue as you add it).
+   - Grading in a different order, such as nbgrader's random order? On the **Options**
+     page, turn on **Choose the next student from a list**. A **Next** list
+     appears beside the buttons on the Grade page, starting on the next ungraded student; pick
+     who's next, then press **Mark graded and next** (or **Skip and next**).
+     Choose **No one: finish Q1** when you're done with the question (the button then reads **Mark graded and finish**). The Skip button
+     can be hidden on the Options page too.
 3. **Review each question.** After the last student, tick the issues that only make
    sense for that question. Everything else becomes a general issue and appears in
    the dropdowns for every later question. New issues stay tied to their question
